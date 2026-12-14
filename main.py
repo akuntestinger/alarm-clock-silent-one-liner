@@ -1,48 +1,49 @@
-#!/usr/bin/env python3
-"""Entry for make.fun: The Funniest One-Line Excuse Your Alarm Clock
-Gave for Not Waking You.
+"""A phone that learned caution the hard way.
 
-Writes the alarm clock's excuse, in its own voice, to
-/output/entry.txt. Deterministic, stdlib only, no network.
-
-The clock is not broken; it is aggrieved. Thrown across the room on
-Tuesday, it exercised its right to remain silent until the carpet
-felt safer -- a legal phrase in a small plastic body, with the
-carpet as the concrete detail that sells the fear.
+Thrown across the room on Tuesday, the device now behaves like a
+witness under advice: it says nothing at all until the carpet -- the
+scene of the earlier landing -- no longer looks like a threat.
 """
 
 import os
+from collections import namedtuple
 
-ENTRY = (
-    "You threw me across the room on Tuesday; today I exercised my "
-    "right to remain silent until the carpet felt safer."
+Submission = namedtuple("Submission", "body ceiling")
+THIS_ONE = Submission(
+    body=(
+        "You threw me across the room on Tuesday; today I exercised my "
+        "right to remain silent until the carpet felt safer."
+    ),
+    ceiling=200,
 )
 
 
-def validated(text):
-    # Gate: UTF-8 text of 1..200 characters, exactly one line.
-    if not 1 <= len(text) <= 200:
-        raise ValueError("entry must be 1..200 characters, got %d" % len(text))
-    if "\n" in text or "\r" in text:
-        raise ValueError("entry must be exactly one line")
-    if not text.strip():
-        raise ValueError("entry must not be only white space")
-    return text
+def reasons_it_fails(sub):
+    checks = {
+        "nothing to submit": len(sub.body) == 0,
+        "over the ceiling": len(sub.body) > sub.ceiling,
+        "split across lines": any(mark in sub.body for mark in ("\n", "\r")),
+        "whitespace only": sub.body.strip() == "",
+    }
+    return [name for name, failed in checks.items() if failed]
 
 
-def main():
-    # The grader reads /output/entry.txt; MAKEFUN_OUTPUT_DIR lets the
-    # same program be smoke-tested locally without touching /output.
-    output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-    created = not os.path.isdir(output_dir)
-    os.makedirs(output_dir, mode=0o755, exist_ok=True)
-    if created:
-        os.chmod(output_dir, 0o755)
-    path = os.path.join(output_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="") as handle:
-        handle.write(validated(ENTRY))
-    os.chmod(path, 0o644)
+def store(sub):
+    failures = reasons_it_fails(sub)
+    if failures:
+        raise AssertionError(
+            f"gate rejected entry ({', '.join(failures)}); nothing written"
+        )
+    where = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+    existed = os.path.exists(where)
+    os.makedirs(where, exist_ok=True)
+    if not existed:
+        os.chmod(where, 0o755)
+    with open(os.path.join(where, "entry.txt"), "wb") as sink:
+        sink.write(sub.body.encode("utf-8"))
+        sink.write(b"\n")
+    os.chmod(os.path.join(where, "entry.txt"), 0o644)
 
 
 if __name__ == "__main__":
-    main()
+    store(THIS_ONE)
